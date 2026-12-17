@@ -17,7 +17,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
-public class ReviewService {
+public class ReviewService implements ReviewImportService{
 
     private final ReviewRepository reviewRepository;
     private final ReviewAnalysisRepository analysisRepository;
@@ -26,7 +26,7 @@ public class ReviewService {
         this.reviewRepository = reviewRepository;
         this.analysisRepository = analysisRepository;
     }
-
+    @Override
     @Transactional
     public ImportResult importReviews(UUID tenantId, UUID sourceId, List<CanonicalReviewDto> reviews) {
         int accepted = 0, duplicates = 0, rejected = 0;
