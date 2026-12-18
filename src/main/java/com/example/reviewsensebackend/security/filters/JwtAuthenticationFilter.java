@@ -1,5 +1,6 @@
 package com.example.reviewsensebackend.security.filters;
 
+import com.example.reviewsensebackend.security.PublicEndpointRequestMatcher;
 import com.example.reviewsensebackend.security.handler.CustomAuthenticationEntryPoint;
 import com.example.reviewsensebackend.security.jwt.JwtService;
 import com.example.reviewsensebackend.users.entity.User;
@@ -27,23 +28,14 @@ import java.util.List;
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-    private static final List<String> PUBLIC_PATHS = List.of(
-            "/api/auth/register",
-            "/api/auth/login",
-            "/api/auth/refresh",
-            "/api/auth/logout",
-            "/actuator/health"
-    );
-
+    private final PublicEndpointRequestMatcher publicEndpointRequestMatcher;
     private final JwtService jwtService;
     private final UserService userService;
     private final CustomAuthenticationEntryPoint authenticationEntryPoint;
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String contextPath = request.getContextPath();
-        String requestPath = request.getRequestURI().substring(contextPath.length());
-        return PUBLIC_PATHS.contains(requestPath);
+        return publicEndpointRequestMatcher.matches(request);
     }
 
     @Override

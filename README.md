@@ -240,12 +240,12 @@ Email verification and password-reset token entities remain modeled for the UML,
 
 | Method | Path | Purpose |
 |---|---|---|
-| `POST` | `/api/auth/register` | Create an account |
-| `POST` | `/api/auth/login` | Authenticate and issue access/refresh tokens |
-| `POST` | `/api/auth/refresh` | Rotate a refresh token and issue a new token pair |
-| `POST` | `/api/auth/logout` | Revoke the supplied refresh token |
-| `POST` | `/api/auth/change-password` | Change password while authenticated; requires current password |
-| `GET` | `/api/users/me` | Return the authenticated user's profile; requires a Bearer access token |
+| `POST` | `/api/v1/auth/register` | Create an account |
+| `POST` | `/api/v1/auth/login` | Authenticate and issue access/refresh tokens |
+| `POST` | `/api/v1/auth/refresh` | Rotate a refresh token and issue a new token pair |
+| `POST` | `/api/v1/auth/logout` | Revoke the supplied refresh token |
+| `POST` | `/api/v1/auth/change-password` | Change password while authenticated; requires current password |
+| `GET` | `/api/v1/users/me` | Return the authenticated user's profile; requires a Bearer access token |
 
 Registration request:
 
@@ -263,7 +263,7 @@ Login returns `accessToken`, `refreshToken`, and the user profile. Send the acce
 Authorization: Bearer <accessToken>
 ```
 
-To change a password, send `POST /api/auth/change-password` with the access token and this JSON body:
+To change a password, send `POST /api/v1/auth/change-password` with the access token and this JSON body:
 
 ```json
 {
