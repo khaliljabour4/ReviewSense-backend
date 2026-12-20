@@ -51,6 +51,7 @@ CREATE TABLE uploaded_file (
     delimiter         VARCHAR(4),
     detected_columns  JSONB         NOT NULL,
     sample_rows       JSONB         NOT NULL,
+    data_row_count    INTEGER       NOT NULL DEFAULT 0,
     uploaded_by       UUID,
     uploaded_at       TIMESTAMPTZ   NOT NULL DEFAULT now(),
     created_at        TIMESTAMPTZ   NOT NULL DEFAULT now(),
@@ -62,7 +63,8 @@ CREATE TABLE uploaded_file (
     -- D-ING-13 proposal: idempotent re-upload of identical bytes to the same source.
     CONSTRAINT uk_uploaded_file_tenant_source_checksum UNIQUE (tenant_id, source_id, checksum),
     CONSTRAINT ck_uploaded_file_size CHECK (size_bytes > 0),
-    CONSTRAINT ck_uploaded_file_checksum CHECK (char_length(checksum) = 64)
+    CONSTRAINT ck_uploaded_file_checksum CHECK (char_length(checksum) = 64),
+    CONSTRAINT ck_uploaded_file_data_row_count CHECK (data_row_count >= 0)
 );
 
 CREATE INDEX idx_uploaded_file_tenant_source  ON uploaded_file (tenant_id, source_id);

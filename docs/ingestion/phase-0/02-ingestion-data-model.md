@@ -80,6 +80,7 @@ Constraints/indexes: `uk_data_source_tenant_name (tenant_id, name)`, `ck_data_so
 | `delimiter` | `VARCHAR(4)` | yes | CSV delimiter (`,`, `;`, `\t`); NULL for XLSX |
 | `detected_columns` | `JSONB` | no | array `[{"name":"Review text","index":0,"inferredType":"STRING"}, ...]`; filled at upload time |
 | `sample_rows` | `JSONB` | no | array of string arrays, first ≤ 20 data rows (raw cell strings) |
+| `data_row_count` | `INTEGER` | no | total data rows parsed (excluding header), `>= 0`; lets `GET /uploads/{fileId}/columns` derive `truncated = data_row_count > sampleLimit` without re-reading the file (added during Phase 2 implementation) |
 | `uploaded_by` | `UUID` | yes | authenticated user id (logical reference to `users.id`; no cross-module FK) |
 | `uploaded_at` | `TIMESTAMPTZ` | no | |
 | `created_at` | `TIMESTAMPTZ` | no | |
@@ -88,7 +89,7 @@ Constraints/indexes: `uk_data_source_tenant_name (tenant_id, name)`, `ck_data_so
 Constraints/indexes:
 - `uk_uploaded_file_object_key (object_key)`
 - proposed `uk_uploaded_file_tenant_source_checksum (tenant_id, source_id, checksum)` (`D-ING-13` — if rejected, drop this constraint)
-- `ck_uploaded_file_size (size_bytes > 0)`, `ck_uploaded_file_checksum (char_length(checksum) = 64)`
+- `ck_uploaded_file_size (size_bytes > 0)`, `ck_uploaded_file_checksum (char_length(checksum) = 64)`, `ck_uploaded_file_data_row_count (data_row_count >= 0)`
 - `idx_uploaded_file_tenant_source (tenant_id, source_id)`, `idx_uploaded_file_tenant_created (tenant_id, created_at DESC)`
 
 **Header normalization (proposed, applies to CSV and XLSX):** trim header cells; blank header → `column_{index+1}` (1-based index); duplicate names after trimming (case-sensitive) → append `_2`, `_3`, ... left to right. `detected_columns[].name` and `ColumnMapping.sourceColumn` use the **normalized** names, so mapping never depends on raw header text. Column count = header cell count; data rows are aligned by index.

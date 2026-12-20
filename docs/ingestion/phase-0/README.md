@@ -76,3 +76,24 @@ Record outcomes in the sign-off log at the end of `04-decisions-and-signoff.md`.
 - API enum values are uppercase strings (`CSV`, `PARTIALLY_COMPLETED`, ...).
 - One issue per deliverable; PR + peer review; module-prefixed Flyway versions from a shared register; no secrets in Git (only `.env.example` placeholders).
 - Uploaded content is untrusted; exported spreadsheet content is sanitized against formula injection.
+
+---
+
+## Phase 2 implementation status (branch `feat/ingestion-phase-2`, started before Phase 0 sign-off)
+
+The five ingestion entities, repositories, CSV parser, row validator, `FileStoragePort` + local filesystem adapter,
+the four ingestion services, the nine REST endpoints in `03-ingestion-api-contract.md`, and unit/API tests are implemented
+in `ReviewSense-backend/src/main/java/.../ingestion/`. Ingestion hands rows to Adam only through
+`ReviewImportService.importReviews(...)`.
+
+**Deviations / temporary bridges until the open decisions are signed (all tracked as TODOs in code):**
+
+| Topic | Current Phase 2 state | Pending owner / decision |
+|---|---|---|
+| Active tenant + role | `TenantContextResolver` temporarily uses the placeholder tenant `00000000-0000-0000-0000-000000000000` (same as existing `ReviewController`), the authenticated user id, and role `OWNER`. No `tenants`/`memberships` rows exist yet, so the 403 read-only role path cannot be exercised end-to-end. | D-ING-07, D-ING-08, EXT-02, EXT-03 (Khalil, Omayma) |
+| Storage | `LocalFileStorageAdapter` (`reviewsense.storage.type=local`) only. No MinIO dependency/service/compose yet; `minio` adapter is deferred. Prod `ddl-auto=validate` + local default are not production-ready. | D-ING-11 (team/infra) |
+| Flyway | Not added to `pom.xml`; dev schema is created by `spring.jpa.hibernate.ddl-auto=update`. `draft_ingestion_schema.sql` stays a draft (now includes `uploaded_file.data_row_count`). | D-ING-10 (team) |
+| Confirm processing | Synchronous within the request (contract permits it); returns `202` for created/retried jobs and `200` for an existing non-`FAILED` job. A background worker can replace it later without changing the API. | D-ING-14 (team) |
+| Error envelope | `GlobalExceptionHandler` emits `ApiErrorResponse` (`timestamp,status,errorCode,message,path,fieldErrors`) for ingestion/API exceptions. 401/403 raised by Spring Security filters still use Khalil's existing `CustomAuthenticationEntryPoint` / `CustomAccessDeniedHandler` body. | D-ING-09 (Khalil, team) |
+| Canonical DTO | `RowValidator` builds the current 5-field `CanonicalReviewDto(reviewText, rating, reviewDate, externalId, language)`; `eventId`, `ingestedAt`, `schemaVersion` and the `externalReviewId` rename are not applied. | D-ING-01..06 (Adam, Hiba, Abdo) |
+| `raw_row` retention | Stored, joined with `|`, truncated to 500 chars on every validation/import rejection. | D-ING-15 (team, Omayma) |
