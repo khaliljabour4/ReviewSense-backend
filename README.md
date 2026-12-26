@@ -1,342 +1,190 @@
-# ReviewSense Backend
+# ReviewSense Backend MVP
 
-ReviewSense is a Spring Boot backend for collecting, ingesting, processing, and analyzing customer reviews. The target architecture is a modular monolith: business areas own their controllers, services, repositories, DTOs, entities, events, and providers while sharing one Spring application and PostgreSQL database.
+Spring Boot REST API for authenticated workspace management, CSV review ingestion, sentiment processing, and dashboard summaries.
 
-This repository is currently an **architecture scaffold**, not a feature-complete backend. The module and class skeletons follow the supplied UML; most classes intentionally have no fields or behavior yet so the team can implement them.
+## Requirements and run
 
-## Technology Stack
+- Java 17+
+- Maven Wrapper included
 
-- Java 17
-- Spring Boot 4.2.0
-- Spring Web MVC
-- Spring Security
-- Spring Data JPA
-- Bean Validation
-- PostgreSQL
-- Lombok
-- Maven Wrapper
-- Spring Boot Actuator
+The default `dev` profile uses an in-memory H2 database:
 
-## Architecture Overview
-
-```mermaid
-flowchart LR
-    Client[Web or API client] --> API[REST API / Spring MVC]
-    API --> Security[Security, JWT, and tenant authorization]
-    Security --> Controllers[Feature controllers]
-    Controllers --> Services[Application services]
-    Services --> Repositories[Spring Data repositories]
-    Repositories --> PostgreSQL[(PostgreSQL)]
-
-    Ingestion[Ingestion] --> Jobs[Processing jobs]
-    Jobs --> AI[FastAPI AI inference service]
-    AI --> ReviewAnalysis[Review analysis]
-    ReviewAnalysis --> Analytics[Analytics]
-    ReviewAnalysis --> Notifications[Notifications]
-
-    Services --> Audit[Audit events]
-    Billing[Billing providers/webhooks] --> Services
-    Integrations[External integrations/webhooks] --> Services
-    Ingestion --> MinIO[(MinIO object storage)]
-    Services -. optional async transport .-> Kafka[(Kafka)]
+```bash
+./mvnw spring-boot:run
 ```
 
-The backend follows a layered architecture inside each domain module:
+To keep local settings between runs, copy `.env.example` to `.env` in this
+directory and fill in your database and MinIO values. Spring Boot loads this
+file automatically, and Git ignores it. Do not commit `.env`.
 
-1. **HTTP/API layer** — REST controllers receive requests and expose application operations.
-2. **Application/service layer** — services coordinate business rules and use-case workflows.
-3. **Domain/entity layer** — JPA entities represent persisted business data.
-4. **Persistence layer** — Spring Data repositories persist entities in PostgreSQL.
-5. **Provider/adapter layer** — infrastructure adapters isolate external systems such as the FastAPI inference service, MinIO object storage, Redis, Trino, payment providers, and review integrations.
-6. **Cross-cutting concerns** — authentication, authorization, auditing, usage tracking, validation, and tenant isolation are shared across modules.
+Run checks/package:
 
-FastAPI and MinIO are external service boundaries in the UML, not dependencies implemented in this repository. Kafka is optional for the MVP; the initial implementation can use in-process application events or another simple background-job mechanism.
-
-### Multi-Tenancy
-
-The project is designed around tenants and memberships:
-
-- **Tenant** represents a customer organization or workspace.
-- **User** represents a global account.
-- **Membership** links a user to a tenant and defines a tenant role.
-- **TenantRole** controls permissions inside a tenant.
-- **Invitation** represents a pending membership invitation.
-- **BusinessProfile** stores business-specific configuration for the tenant.
-
-Tenant identity and authorization helpers are expected to live under `common/tenant` and `memberships/authorization`. Request handlers should resolve the active tenant, verify membership, and prevent access to resources owned by another tenant.
-
-### Security
-
-The `security` package implements a stateless Spring Security filter chain:
-
-- `JwtAuthenticationFilter` validates bearer JWTs and reloads the enabled user and role from the database.
-- `JwtService` issues short-lived HS256 access tokens and validates token type, signature, and expiry.
-- `JwtProperties` binds the signing secret and token lifetimes from configuration.
-- Authentication and authorization handlers return JSON `401` and `403` responses.
-- Passwords are hashed with BCrypt. Refresh tokens are random, rotated on use, revocable on logout, and stored only as SHA-256 hashes.
-
-Email-verification and password-reset token entities are present, but their delivery/workflows await an email provider.
-
-## Main Business Domains
-
-| Module | Responsibility |
-|---|---|
-| `auth` | Authentication, refresh tokens, email verification, and password changes |
-| `users` | Global user accounts, profile data, roles, and DTO mapping |
-| `tenants` | Tenant/workspace lifecycle and tenant status |
-| `memberships` | Tenant membership, invitations, roles, and authorization |
-| `businesses` | Business profile and tenant-specific business configuration |
-| `ingestion` | Uploads, data sources, CSV/XLSX parsing, validation, and ingestion jobs |
-| `processing` | Asynchronous review processing and processing-job lifecycle |
-| `reviews` | Review records, sentiment results, aspect results, and review analysis |
-| `analytics` | Aggregations and analytics through Redis, Trino, or mock providers |
-| `integrations` | External review platforms, credentials, synchronization, and webhooks |
-| `billing` | Plans, subscriptions, invoices, payment events, and payment-provider adapters |
-| `usage` | Usage metrics and account usage records |
-| `notifications` | Notification rules, notification records, events, and delivery |
-| `audit` | Immutable audit events for significant system actions |
-| `common` | Shared configuration, exceptions, responses, tenancy, validation, and events |
-
-## Ingestion and Processing Pipeline
-
-The intended review data flow is:
-
-```mermaid
-flowchart TD
-    A[Upload file or external integration] --> B[Create data source]
-    B --> C[Create ingestion job]
-    C --> D[Parse CSV or XLSX]
-    D --> E[Validate and map columns]
-    E --> F{Valid row?}
-    F -->|Yes| G[Create review record]
-    F -->|No| H[Store rejected row]
-    G --> I[Create processing job]
-    I --> J[Call AI/provider adapter]
-    J --> K[Store sentiment and aspect results]
-    K --> L[Update analytics and usage]
-    K --> M[Evaluate notification rules]
-    K --> N[Write audit event]
+```bash
+./mvnw test
+./mvnw package
 ```
 
-### Ingestion
-
-The ingestion module separates source discovery, parsing, validation, and storage:
-
-- `SourceType` identifies the origin, such as a file or external source.
-- `DataSource` represents a configured source.
-- `UploadedFile` tracks the uploaded artifact.
-- `ColumnMapping` maps source columns to ReviewSense review fields.
-- `IngestionJob` represents the ingestion lifecycle.
-- `IngestionStatus` tracks job state.
-- `RejectedRow` records invalid or non-importable input.
-
-Provider-specific storage and parsers are isolated under `storage/minio`, `parser/csv`, and `parser/xlsx`.
-
-### Processing
-
-The processing module is responsible for asynchronous AI analysis:
-
-- `ProcessingJob` groups reviews being analyzed.
-- `ProcessingJobReview` links a job to reviews.
-- `ProcessingStatus` represents the job lifecycle.
-- `ProcessingError` captures failed analysis.
-- `processing/client/ai` contains the AI provider adapter boundary.
-
-## Review Analysis Model
-
-The review domain stores both original review data and derived analysis:
-
-- `Review` is the source review record.
-- `ReviewAnalysis` contains aggregated or model-generated analysis.
-- `AspectResult` associates an identified aspect with an analysis result.
-- `SentimentLabel` defines the sentiment classification.
-
-## Billing and Usage
-
-Billing is separated from core review processing:
-
-- `Plan` defines available subscription tiers.
-- `Subscription` binds a tenant to a plan.
-- `BillingInterval` and `SubscriptionStatus` describe billing lifecycle state.
-- `Invoice`, `PaymentTransaction`, and `PaymentEvent` track payments.
-- `PaymentStatus` represents transaction state.
-- Provider implementations belong under `billing/provider`, while webhook handling belongs under `billing/webhook`.
-
-Usage accounting records tenant consumption through `UsageRecord` and `UsageMetric`, enabling subscription and entitlements to be evaluated independently.
-
-## Integrations and Notifications
-
-`integrations` provides boundaries for third-party review platforms:
-
-- Store provider configuration and credentials.
-- Manage synchronization schedules.
-- Receive and verify provider webhooks.
-- Convert provider payloads into source reviews.
-
-`notifications` evaluates `NotificationRule` records and creates `Notification` entries when a review or metric matches configured conditions.
-
-`audit` records cross-cutting actions so security, billing, membership, ingestion, and processing changes remain traceable.
-
-## Package and Class Ownership
-
-```text
-src/main/java/com/example/reviewsensebackend/
-├── ReviewSenseBackendApplication.java
-├── auth/                 # auth controller/service, refresh and recovery tokens
-├── users/                # User, GlobalRole, user API DTOs
-├── security/             # JWT, stateless filter chain and error handlers
-├── tenants/              # Tenant and TenantStatus
-├── memberships/          # Membership, Invitation, roles and invitation status
-├── businesses/           # BusinessProfile
-├── ingestion/             # sources, uploads, mappings, jobs and rejected rows
-├── reviews/               # Review, ReviewAnalysis, AspectResult, sentiment
-├── processing/            # processing jobs, job-review links, errors and status
-├── integrations/          # providers, credentials, sync and webhooks
-├── billing/               # plans, subscriptions, invoices and payment records
-├── analytics/             # analytics provider adapters
-├── notifications/         # notification rules, records and types
-├── usage/                 # usage records and metrics
-├── audit/                 # audit events
-├── common/                # shared configuration, events, responses and tenancy
-└── exception/             # cross-module exceptions
-```
-
-The package names intentionally split some UML sections into separate bounded contexts. For example, identity is split between `auth`, `users`, and `security`; tenant ownership is split between `tenants`, `memberships`, and `businesses`; and review analysis is split between `reviews` and `processing`. This keeps each module focused while preserving the relationships shown in the UML. Use the existing module folders rather than creating duplicate top-level packages.
-
-Within each module, use the existing layer directories as needed:
-
-```text
-<module>/
-├── controller/       # REST endpoints
-├── dto/              # Request and response contracts
-├── entity/           # JPA domain entities
-├── repository/       # Persistence interfaces
-├── service/          # Application and business logic
-├── event/            # Domain events
-├── exception/        # Module-specific errors
-└── provider/         # External infrastructure adapters
-```
-
-Only create a layer directory when that module needs it. Empty placeholder directories are scaffolding, not separate services or deployable applications.
-
-## Current Implementation Status
-
-The repository currently contains:
-
-- The Spring Boot application entry point.
-- Maven dependencies for Web, Security, JPA, Validation, Actuator, PostgreSQL, H2, JWT, and Lombok.
-- User and related identity/token JPA entities, including the user relationships in the UML.
-- Registration, login, refresh-token rotation, logout, and a protected current-user endpoint.
-- BCrypt password hashing, signed JWT access tokens, and stateless request authentication.
-- A default local H2 profile and a PostgreSQL production profile.
-- Empty class skeletons for most of the other domain types in the UML.
-- Enum values matching the UML, including global/tenant roles, statuses, notification types, sentiment labels, and usage metrics.
-- Authenticated password change with current-password verification and refresh-session revocation.
-- Spring context and authentication/password-change flow tests.
-
-Email verification and password-reset token entities remain modeled for the UML, but email verification and forgot-password recovery are not implemented. Other business modules remain scaffolding.
-
-## Authentication API
-
-| Method | Path | Purpose |
-|---|---|---|
-| `POST` | `/api/v1/auth/register` | Create an account |
-| `POST` | `/api/v1/auth/login` | Authenticate and issue access/refresh tokens |
-| `POST` | `/api/v1/auth/refresh` | Rotate a refresh token and issue a new token pair |
-| `POST` | `/api/v1/auth/logout` | Revoke the supplied refresh token |
-| `POST` | `/api/v1/auth/change-password` | Change password while authenticated; requires current password |
-| `GET` | `/api/v1/users/me` | Return the authenticated user's profile; requires a Bearer access token |
-
-Registration request:
-
-```json
-{
-  "email": "you@example.com",
-  "password": "a password with at least 12 characters",
-  "fullName": "Your Name"
-}
-```
-
-Login returns `accessToken`, `refreshToken`, and the user profile. Send the access token on protected routes:
-
-```http
-Authorization: Bearer <accessToken>
-```
-
-To change a password, send `POST /api/v1/auth/change-password` with the access token and this JSON body:
-
-```json
-{
-  "currentPassword": "your-current-password",
-  "newPassword": "your-new-password-at-least-12-characters"
-}
-```
-
-It returns `204 No Content` when successful. The current password must be correct, and the new password must be at least 12 characters and differ from the current password. Existing refresh tokens are revoked, so log in again to get a new token pair. The access token used for the request remains valid until it expires (15 minutes).
-
-The server stores only a SHA-256 hash of each refresh token. Refresh requests rotate the token; the previous token becomes invalid. Passwords are stored with BCrypt. The current development registration flow enables the account immediately.
-
-## Prerequisites
-
-- JDK 17 or newer
-- Maven 3.9+ or the included Maven Wrapper
-- PostgreSQL 13+ only when using the production profile
-
-## Configuration
-
-The default `dev` profile uses an in-memory H2 database and a development-only JWT signing secret, so authentication can be tried without installing PostgreSQL. H2 data is reset when the application stops. Never use the development secret outside local development.
-
-For PostgreSQL, activate `prod` and provide credentials and a strong JWT secret (at least 32 characters) through environment variables:
+To use the local PostgreSQL service, configure its connection and a private JWT key:
 
 ```bash
 SPRING_PROFILES_ACTIVE=prod \
 DATABASE_URL=jdbc:postgresql://localhost:5432/reviewsense \
-DATABASE_USERNAME=reviewsense \
-DATABASE_PASSWORD='your-local-password' \
-JWT_SECRET='a-long-random-secret-of-at-least-32-characters' \
+DATABASE_USERNAME=reviewsense_user \
+DATABASE_PASSWORD=reviewsense \
+JWT_SECRET='replace-with-a-private-secret-at-least-32-characters' \
+AI_SERVICE_URL=http://localhost:8000 \
 ./mvnw spring-boot:run
 ```
 
-The production profile validates the schema; database migrations are not yet included.
+Hibernate uses `ddl-auto=update`; use a managed migration process before production deployment. CSV bytes are stored in object storage, never in the datasets database row. The database stores only the object key and CSV metadata.
 
-## Build and Run
+### CSV object storage
 
-Use the Maven Wrapper:
+Storage settings can be provided as Spring properties or environment variables:
+
+| Property | Environment variable | Default |
+|---|---|---|
+| `app.storage.provider` | `STORAGE_PROVIDER` | `local` |
+| `app.storage.minio.endpoint` | `MINIO_ENDPOINT` | `http://localhost:9000` |
+| `app.storage.minio.access-key` | `MINIO_ACCESS_KEY` | `minioadmin` |
+| `app.storage.minio.secret-key` | `MINIO_SECRET_KEY` | `minioadmin` |
+| `app.storage.minio.bucket` | `MINIO_BUCKET` | `reviewsense-uploads` |
+| `app.storage.minio.region` | `MINIO_REGION` | `us-east-1` |
+| `app.storage.local.directory` | `LOCAL_STORAGE_DIRECTORY` | `./data/uploads` |
+
+The default `local` provider streams files to the configured local directory and is suitable for development/tests. Set `STORAGE_PROVIDER=minio` to select MinIO; MinIO credentials are not required for local mode. MinIO buckets are checked and created on first upload. For example, start a local MinIO server with persistent data:
 
 ```bash
-./mvnw clean package
+docker run -d --name reviewsense-minio \
+  -p 9000:9000 -p 9001:9001 \
+  -e MINIO_ROOT_USER=minioadmin \
+  -e MINIO_ROOT_PASSWORD=replace-with-a-private-password \
+  -v reviewsense_minio_data:/data \
+  quay.io/minio/minio server /data --console-address ":9001"
+```
+
+Port **9000** is the S3 API endpoint used by the backend; port **9001** is the web console and must not be configured as `MINIO_ENDPOINT`. Configure and run the backend against MinIO with:
+
+```bash
+STORAGE_PROVIDER=minio \
+MINIO_ENDPOINT=http://localhost:9000 \
+MINIO_ACCESS_KEY=minioadmin \
+MINIO_SECRET_KEY=replace-with-a-private-password \
+MINIO_BUCKET=reviewsense-uploads \
+MINIO_REGION=us-east-1 \
 ./mvnw spring-boot:run
 ```
 
-On Windows:
+Each object key is `<workspaceId>/<datasetId>.csv`; dataset rows retain that key and never retain CSV content. Existing installations that have a non-null `raw_csv` column should apply `src/main/resources/db/migration/V4__dataset_object_storage.sql` before accepting new uploads. Existing rows with legacy CSV text continue to be processable; newly uploaded CSV files use object storage only.
 
-```bat
-mvnw.cmd clean package
-mvnw.cmd spring-boot:run
+The configured upload cap is **20 MiB per file** (21 MiB multipart request cap). Uploads and CSV reads use streams, and processing parses one CSV row at a time with batches of 50 reviews, but processing still runs in a database transaction and relies on the current JPA persistence context. It has not been load-tested or optimized for very large files; do not raise the cap based on streaming I/O alone. Reverse proxies and MinIO should enforce compatible limits.
+
+## API
+
+All routes are prefixed with `/api/v1`. Except registration/login, requests require `Authorization: Bearer <token>`. Access tokens are stateless and expire after 15 minutes. There are no refresh-token endpoints.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/auth/register` | Register with company name, name, email and password; return an access token |
+| `POST` | `/auth/login` | Authenticate and return an access token |
+| `GET` | `/users/me` | Current user |
+| `GET` | `/users/me/summary` | Current-user profile and owned workspace/dataset/review/analysis counts |
+| `PUT` | `/users/me` | Update first name, last name and company name |
+| `PUT` | `/users/me/password` | Change password after verifying the current password |
+| `GET`, `POST` | `/workspaces` | List or create the caller's workspaces |
+| `GET`, `PUT`, `DELETE` | `/workspaces/{workspaceId}` | Read, update, or delete an owned workspace |
+| `POST` | `/workspaces/{workspaceId}/datasets` | Upload a CSV (`multipart/form-data`, field `file`) |
+| `GET` | `/workspaces/{workspaceId}/datasets` | List workspace datasets |
+| `GET` | `/datasets/{datasetId}` | Dataset metadata and processing status |
+| `PUT` | `/datasets/{datasetId}/mapping` | Set CSV column mappings |
+| `POST` | `/datasets/{datasetId}/process` | Queue asynchronous processing; returns `202` |
+| `GET` | `/reviews?workspaceId=...` | Page reviews; optional `sourceId`, `language`, `minRating`, `maxRating` |
+| `GET` | `/reviews/{reviewId}?workspaceId=...` | Read a review and its analysis |
+| `GET`, `POST` | `/workspaces/{workspaceId}/products` | List or create workspace products |
+| `GET` | `/workspaces/{workspaceId}/products/{productId}` | Read a product |
+| `GET` | `/dashboard/overview?workspace=...` | Workspace dashboard overview |
+| `GET` | `/workspaces/{workspaceId}/dashboard/overview` | Same dashboard route, nested under a workspace |
+
+Register with:
+
+```json
+{
+  "email": "you@example.com",
+  "password": "at least 12 characters",
+  "companyName": "Example Company",
+  "firstName": "Ari",
+  "lastName": "Example"
+}
 ```
 
-Run tests:
+Register and login return the same shape:
 
-```bash
-./mvnw test
+```json
+{
+  "token": "<access-token>",
+  "user": {
+    "id": "<uuid>",
+    "firstName": "Ari",
+    "lastName": "Example",
+    "companyName": "Example Company",
+    "email": "you@example.com"
+  }
+}
 ```
 
-The default Spring Boot application context starts through:
+The summary endpoint returns only this profile/count DTO (with counts scoped to the user's owned workspaces):
 
-```java
-com.example.reviewsensebackend.ReviewSenseBackendApplication
+```json
+{
+  "id": "<uuid>",
+  "firstName": "Ari",
+  "lastName": "Example",
+  "companyName": "Example Company",
+  "email": "you@example.com",
+  "workspaceCount": 1,
+  "datasetCount": 2,
+  "reviewCount": 80,
+  "analysisCount": 80,
+  "storageProvider": "local"
+}
 ```
 
-Spring Boot Actuator is included, so actuator endpoints can be enabled through application configuration when needed.
+Registration requires a company name. The legacy `fullName` property is also accepted and split into first/last names. Duplicate email addresses return `409`. Passwords are BCrypt-hashed, and account password changes require the current password.
 
-## Development Guidelines
+### CSV mapping and processing
 
-- Keep controllers thin; place use-case logic in services.
-- Define request and response DTOs instead of exposing JPA entities in API contracts.
-- Put external providers behind interfaces and adapters.
-- Resolve and authorize the tenant for tenant-owned operations.
-- Use domain events for asynchronous work and cross-module communication.
-- Store timestamps as `Instant` and use UUIDs for externally visible identifiers.
-- Validate request DTOs at the controller boundary and domain constraints near entities or services.
-- Keep audit and usage events separate from core data mutations.
-- Add focused tests for authentication, tenant authorization, ingestion, processing, billing, and notification rules.
+CSV uploads accept comma, semicolon, tab, and pipe delimiters, quoted fields, and a UTF-8 BOM. Column matching is case-insensitive and ignores punctuation. Automatic mappings include:
+
+| CSV header examples | Review field |
+|---|---|
+| `Title`, `Review`, `ReviewText`, `Text`, `Content`, `Body` | `reviewText` |
+| `Repository_name`, `Product`, `ProductName` | `productName` |
+| `Rating`, `Stars` | `rating` |
+| `Date`, `ReviewDate`, `Timestamp` | `reviewDate` |
+| `Id`, `ExternalId` | `externalId` |
+| `Language`, `Lang` | `language` |
+
+For the demo CSV (`Title,Priority,Repository_name,Responsable`), `Title` and `Repository_name` are mapped automatically; the other columns are ignored. If no review text column is detected, set one before processing. Mapping keys are source headers and values are target fields:
+
+```json
+{
+  "mapping": {
+    "Title": "reviewText",
+    "Repository_name": "productName"
+  }
+}
+```
+
+Dataset states are `NEEDS_MAPPING`, `READY`, `QUEUED`, `PROCESSING`, `COMPLETED`, and `FAILED`. A completed dataset cannot be processed again (`409`). Processing deduplicates per dataset by external ID, or by normalized text/date when no external ID exists. Dataset status includes row counts, accepted/rejected counts, and any processing error.
+
+## AI integration
+
+Set `AI_SERVICE_URL` (default `http://localhost:8000`). `HttpAiClient` sends one request per review to `POST /predict` with `{"text":"..."}`. If `/predict` returns `404`, it retries once at `POST /analyze`. It accepts common result properties (`sentiment`, `label`, `confidence`, `score`, and score maps under `scores`) and stores a normalized `POSITIVE`, `NEGATIVE`, `NEUTRAL`, or `MIXED` label. The MVP does not assume an AI batch protocol.
+
+For local/integration tests, set `AI_MOCK=true` to activate the deterministic mock client. Otherwise the HTTP client is enabled (`AI_MOCK=false` by default).
+
+## Data and access boundaries
+
+The MVP tables are `users`, `workspaces`, `datasets`, `reviews`, and `analysis_results`; products and aspect results are supporting tables. Existing UML scaffold entities remain in the project and may create additional tables. Every workspace-scoped controller verifies that the authenticated user owns the requested workspace; resources belonging to another user are reported as not found.
+
+CORS allows `http://localhost:4200` by default. Override with `APP_CORS_ALLOWED_ORIGIN` (Spring relaxed binding for `app.cors.allowed-origin`) when serving the frontend elsewhere.

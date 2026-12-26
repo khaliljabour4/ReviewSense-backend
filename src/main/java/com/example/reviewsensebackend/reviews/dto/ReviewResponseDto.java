@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 public record ReviewResponseDto(
-        UUID id, UUID sourceId, String externalId, String reviewText,
+        UUID id, UUID sourceId, String externalId, String reviewText, String productName,
         Integer rating, OffsetDateTime reviewDate, String language, Instant createdAt,
         ReviewAnalysisDto analysis
 ) {

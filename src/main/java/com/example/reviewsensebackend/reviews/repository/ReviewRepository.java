@@ -7,10 +7,15 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 public interface ReviewRepository extends JpaRepository<Review, UUID> {
     Optional<Review> findByIdAndTenantId(UUID id, UUID tenantId);
+    List<Review> findByTenantIdAndSourceId(UUID tenantId, UUID sourceId);
+    List<Review> findByTenantId(UUID tenantId);
+    long countByTenantId(UUID tenantId);
+    long countByTenantIdIn(Iterable<UUID> tenantIds);
     boolean existsByTenantIdAndSourceIdAndExternalId(UUID tenantId, UUID sourceId, String externalId);
     boolean existsByTenantIdAndSourceIdAndContentHash(UUID tenantId, UUID sourceId, String contentHash);
 

@@ -7,5 +7,6 @@ public record CanonicalReviewDto(
         Integer rating,
         OffsetDateTime reviewDate,
         String externalId,
-        String language
+        String language,
+        String productName
 ) {}

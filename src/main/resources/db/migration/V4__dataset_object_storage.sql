@@ -1,0 +1,2 @@
+ALTER TABLE datasets ADD COLUMN object_key VARCHAR(1024);
+ALTER TABLE datasets ALTER COLUMN raw_csv DROP NOT NULL;

@@ -3,12 +3,14 @@ package com.example.reviewsensebackend.processing.client;
 import com.example.reviewsensebackend.processing.dto.AiBatchRequest;
 import com.example.reviewsensebackend.processing.dto.AiBatchResponse;
 import org.springframework.stereotype.Component;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.stream.Collectors;
 
 @Component
+@ConditionalOnProperty(name = "ai.mock", havingValue = "true")
 public class MockAiClient implements AiClient {
     @Override
     public AiBatchResponse analyzeBatch(AiBatchRequest request) {

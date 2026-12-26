@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Entity
-@Table(name = "review_analysis",
+@Table(name = "analysis_results",
         uniqueConstraints = @UniqueConstraint(name = "uk_review_analysis_review", columnNames = "review_id")
 )
 public class ReviewAnalysis {

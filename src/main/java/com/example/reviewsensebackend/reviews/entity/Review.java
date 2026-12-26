@@ -6,7 +6,7 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "review",
+@Table(name = "reviews",
         uniqueConstraints = {
                 @UniqueConstraint(name = "uk_review_tenant_source_external", columnNames = {"tenant_id", "source_id", "external_id"}),
                 @UniqueConstraint(name = "uk_review_tenant_source_contenthash", columnNames = {"tenant_id", "source_id", "content_hash"})
@@ -35,6 +35,9 @@ public class Review {
 
     @Column(name = "review_text", nullable = false, columnDefinition = "text")
     private String reviewText;
+
+    @Column(name = "product_name", length = 200)
+    private String productName;
 
     @Column(name = "rating")
     private Integer rating;
@@ -75,6 +78,8 @@ public class Review {
     public void setContentHash(String contentHash) { this.contentHash = contentHash; }
     public String getReviewText() { return reviewText; }
     public void setReviewText(String reviewText) { this.reviewText = reviewText; }
+    public String getProductName() { return productName; }
+    public void setProductName(String productName) { this.productName = productName; }
     public Integer getRating() { return rating; }
     public void setRating(Integer rating) { this.rating = rating; }
     public OffsetDateTime getReviewDate() { return reviewDate; }

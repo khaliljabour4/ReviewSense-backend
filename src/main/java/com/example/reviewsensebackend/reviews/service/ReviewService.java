@@ -8,8 +8,10 @@ import com.example.reviewsensebackend.reviews.repository.ReviewAnalysisRepositor
 import com.example.reviewsensebackend.reviews.repository.ReviewRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -56,6 +58,7 @@ public class ReviewService implements ReviewImportService{
             r.setExternalId(dto.externalId());
             r.setContentHash(contentHash);
             r.setReviewText(dto.reviewText());
+            r.setProductName(dto.productName());
             r.setRating(dto.rating());
             r.setReviewDate(dto.reviewDate());
             r.setLanguage(dto.language());
@@ -74,7 +77,7 @@ public class ReviewService implements ReviewImportService{
     @Transactional(readOnly = true)
     public ReviewResponseDto getReview(UUID tenantId, UUID reviewId) {
         Review review = reviewRepository.findByIdAndTenantId(reviewId, tenantId)
-                .orElseThrow(() -> new RuntimeException("Review not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Review not found"));
         return mapToDto(review);
     }
 
@@ -92,7 +95,7 @@ public class ReviewService implements ReviewImportService{
         }
 
         return new ReviewResponseDto(
-                review.getId(), review.getSourceId(), review.getExternalId(), review.getReviewText(),
+                review.getId(), review.getSourceId(), review.getExternalId(), review.getReviewText(), review.getProductName(),
                 review.getRating(), review.getReviewDate(), review.getLanguage(), review.getCreatedAt(), analysisDto
         );
     }

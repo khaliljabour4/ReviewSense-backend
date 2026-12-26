@@ -23,9 +23,7 @@ public class PublicEndpointRequestMatcher implements RequestMatcher {
 
         return "POST".equals(request.getMethod()) && switch (requestPath) {
             case "/api/v1/auth/register",
-                    "/api/v1/auth/login",
-                    "/api/v1/auth/refresh",
-                    "/api/v1/auth/logout" -> true;
+                    "/api/v1/auth/login" -> true;
             default -> false;
         };
     }
